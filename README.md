@@ -112,6 +112,35 @@ El `Jenkinsfile` tiene estas etapas:
 
 `docker-compose.ci.yml` solo lo usa Jenkins: cambia las etiquetas de las imágenes, no publica puertos en el host y entrega la CA opcional a `npm ci`. Cada build usa su propio proyecto de Compose (`estimador-ci-<número de build>`), así que no interfiere con la aplicación que tengas levantada en `18082`.
 
+## Entrega final · Jenkins y dos servicios de CI en la nube
+
+Cada `git push` a GitHub dispara tres pipelines que ejecutan el mismo flujo: construir las imágenes `app` y `storage`, correr las 212 pruebas unitarias con reporte JUnit y comprobar la comunicación cliente → `app` → `storage` → SQLite.
+
+| Servidor | Archivo | Disparo | Resultado |
+|---|---|---|---|
+| Jenkins (local) | `Jenkinsfile` | Poll SCM cada ~2 min | Pestaña *Test Result* y vista por etapas |
+| CircleCI (en lugar de Travis CI) | `.circleci/config.yml` | Push y pull request | [Pipelines](https://app.circleci.com/pipelines/github/elesAlexis/estimador-pro) y pestaña *Tests* |
+| GitHub Actions (en lugar de Codeship) | `.github/workflows/docker.yml` | Push y pull request | [Actions](https://github.com/elesAlexis/estimador-pro/actions) y publicación de imágenes |
+
+```mermaid
+flowchart LR
+  Dev["git push"] --> GH["GitHub · elesAlexis/estimador-pro"]
+  GH -->|"Poll SCM"| J["Jenkins local"]
+  GH -->|"webhook"| C["CircleCI"]
+  GH -->|"evento push / PR"| A["GitHub Actions"]
+  J & C & A --> S["Build de app y storage → pruebas unitarias → prueba de comunicación"]
+  A -->|"main y tags vX.Y.Z"| R["ghcr.io/elesalexis/estimador-pro-app y -storage"]
+```
+
+En `main` y en cada tag `vX.Y.Z`, GitHub Actions publica las imágenes en GitHub Container Registry con el `GITHUB_TOKEN` de la ejecución, sin secretos adicionales:
+
+```powershell
+docker pull ghcr.io/elesalexis/estimador-pro-app:latest
+docker pull ghcr.io/elesalexis/estimador-pro-storage:latest
+```
+
+Para CircleCI basta con iniciar sesión con GitHub en circleci.com y pulsar **Set Up Project** sobre `estimador-pro`; el archivo de configuración ya está en el repositorio. Las versiones de cada entrega están en [CHANGELOG.md](CHANGELOG.md) y en los tags `v1.0.0`, `v1.1.0` y `v1.2.0`.
+
 ## Desarrollo local
 
 Requiere Node.js y npm.
