@@ -1,6 +1,7 @@
-# Entrega final · Primer servicio de CI en la nube (equivalente gratuito de Travis CI).
+# Entrega final · Segundo servicio de CI en la nube (en lugar de Codeship).
 # CircleCI construye y prueba en cada push y pull request de GitHub con el mismo flujo que Jenkins:
 # construir las dos imágenes, pruebas unitarias y prueba de comunicación entre contenedores.
+# En main, si todo pasa, publica las imágenes en GitHub Container Registry (job publicar).
 # Se usa un executor "machine" (VM con Docker y Compose) porque la prueba levanta varios contenedores
 # y necesita una red de Docker propia; el plan gratuito lo incluye.
 version: 2.1
@@ -60,7 +61,52 @@ jobs:
           when: always
           command: docker compose down --volumes --remove-orphans || true
 
+  # Solo en main y solo si construir-y-probar pasó. Variables de entorno del proyecto en CircleCI
+  # (Project Settings > Environment Variables), nunca en el repositorio:
+  #   GHCR_USER   usuario de GitHub (elesAlexis)
+  #   GHCR_TOKEN  token personal de GitHub con el permiso write:packages
+  publicar:
+    machine:
+      image: ubuntu-2404:current
+    resource_class: medium
+    steps:
+      - checkout
+      - run:
+          name: Iniciar sesión en ghcr.io
+          command: |
+            if [ -z "${GHCR_USER:-}" ] || [ -z "${GHCR_TOKEN:-}" ]; then
+              echo "Faltan GHCR_USER o GHCR_TOKEN en Project Settings > Environment Variables." >&2
+              exit 1
+            fi
+            echo "$GHCR_TOKEN" | docker login ghcr.io -u "$GHCR_USER" --password-stdin
+      - run:
+          name: Construir y publicar app y storage
+          command: |
+            OWNER=$(echo "$CIRCLE_PROJECT_USERNAME" | tr '[:upper:]' '[:lower:]')
+            SHA=${CIRCLE_SHA1:0:7}
+            for service in app storage; do
+              if [ "$service" = app ]; then context=.; dockerfile=app/Dockerfile; else context=storage; dockerfile=storage/Dockerfile; fi
+              image="ghcr.io/${OWNER}/estimador-pro-${service}"
+              docker build --progress=plain \
+                --label "org.opencontainers.image.source=https://github.com/${CIRCLE_PROJECT_USERNAME}/${CIRCLE_PROJECT_REPONAME}" \
+                --label "org.opencontainers.image.revision=${CIRCLE_SHA1}" \
+                -f "$dockerfile" -t "${image}:latest" -t "${image}:${SHA}" "$context"
+              docker push "${image}:latest"
+              docker push "${image}:${SHA}"
+              echo "Publicada ${image}:latest y ${image}:${SHA}"
+            done
+      - run:
+          name: Cerrar sesión en ghcr.io
+          when: always
+          command: docker logout ghcr.io || true
+
 workflows:
   ci:
     jobs:
       - construir-y-probar
+      - publicar:
+          requires:
+            - construir-y-probar
+          filters:
+            branches:
+              only: main

@@ -1,8 +1,9 @@
-# Entrega final · Segundo servicio de CI en la nube (en lugar de Codeship).
-# Mismo flujo que Jenkins y CircleCI: construir las dos imágenes, pruebas unitarias y prueba de
-# comunicación entre contenedores. Además, en cada push a main o tag vX.Y.Z publica las imágenes
-# de app y storage en GitHub Container Registry (ghcr.io) con el GITHUB_TOKEN de la ejecución.
-name: Construir, probar y publicar
+# Entrega final · Primer servicio de CI en la nube (equivalente gratuito de Travis CI).
+# Mismo flujo que Jenkins: construir las imágenes app y storage, las 212 pruebas unitarias (etapa
+# unit-test del Dockerfile) y la prueba de comunicación app -> storage, en cada push y pull request.
+# No usa la CA local (npm_ca): el secreto es opcional y los runners de GitHub no inspeccionan TLS.
+# La publicación en ghcr.io la hace CircleCI (.circleci/config.yml).
+name: Construir y probar
 
 on:
   push:
@@ -54,55 +55,3 @@ jobs:
         if: always()
         run: |
           if [ -f .env ]; then docker compose down --volumes; fi
-
-  publish:
-    name: Publicar imágenes en GHCR
-    needs: test
-    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    permissions:
-      contents: read
-      packages: write
-    strategy:
-      matrix:
-        include:
-          - service: app
-            context: .
-            dockerfile: app/Dockerfile
-          - service: storage
-            context: storage
-            dockerfile: storage/Dockerfile
-    steps:
-      - uses: actions/checkout@v6
-        with:
-          persist-credentials: false
-
-      - uses: docker/setup-buildx-action@v3
-
-      - name: Iniciar sesión en ghcr.io
-        uses: docker/login-action@v3
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Etiquetas de la imagen
-        id: meta
-        uses: docker/metadata-action@v5
-        with:
-          images: ghcr.io/${{ github.repository_owner }}/estimador-pro-${{ matrix.service }}
-          tags: |
-            type=raw,value=latest,enable={{is_default_branch}}
-            type=sha,prefix=sha-
-            type=semver,pattern={{version}}
-            type=semver,pattern={{major}}.{{minor}}
-
-      - name: Construir y publicar
-        uses: docker/build-push-action@v6
-        with:
-          context: ${{ matrix.context }}
-          file: ${{ matrix.dockerfile }}
-          push: true
-          tags: ${{ steps.meta.outputs.tags }}
-          labels: ${{ steps.meta.outputs.labels }}

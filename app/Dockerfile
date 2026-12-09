@@ -16,11 +16,12 @@ RUN npm run build
 # final no depende de estas etapas y BuildKit las omite en una compilación normal.
 # Imprime el detalle en la consola (spec) y deja un reporte JUnit que leen Jenkins y los CI en la nube.
 FROM web-build AS unit-test
-COPY scripts/register-test-loader.mjs scripts/test-loader.mjs ./scripts/
+COPY scripts/register-test-loader.mjs scripts/test-loader.mjs scripts/junit-suites.mjs ./scripts/
 RUN node --import ./scripts/register-test-loader.mjs --test \
       --test-reporter=spec --test-reporter-destination=stdout \
       --test-reporter=junit --test-reporter-destination=/build/junit.xml \
-      "src/**/*.test.js"
+      "src/**/*.test.js" \
+    && node scripts/junit-suites.mjs /build/junit.xml
 
 # Solo el reporte: docker build --target unit-report --output type=local,dest=reports .
 FROM scratch AS unit-report

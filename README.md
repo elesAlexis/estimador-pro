@@ -119,27 +119,27 @@ Cada `git push` a GitHub dispara tres pipelines que ejecutan el mismo flujo: con
 | Servidor | Archivo | Disparo | Resultado |
 |---|---|---|---|
 | Jenkins (local) | `Jenkinsfile` | Poll SCM cada ~2 min | Pestaña *Test Result* y vista por etapas |
-| CircleCI (en lugar de Travis CI) | `.circleci/config.yml` | Push y pull request | [Pipelines](https://app.circleci.com/pipelines/github/elesAlexis/estimador-pro) y pestaña *Tests* |
-| GitHub Actions (en lugar de Codeship) | `.github/workflows/docker.yml` | Push y pull request | [Actions](https://github.com/elesAlexis/estimador-pro/actions) y publicación de imágenes |
+| GitHub Actions (en lugar de Travis CI) | `.github/workflows/docker.yml` | Push y pull request | [Actions](https://github.com/elesAlexis/estimador-pro/actions) |
+| CircleCI (en lugar de Codeship) | `.circleci/config.yml` | Push y pull request | [Pipelines](https://app.circleci.com/pipelines/github/elesAlexis/estimador-pro), pestaña *Tests* y publicación de imágenes |
 
 ```mermaid
 flowchart LR
   Dev["git push"] --> GH["GitHub · elesAlexis/estimador-pro"]
   GH -->|"Poll SCM"| J["Jenkins local"]
-  GH -->|"webhook"| C["CircleCI"]
   GH -->|"evento push / PR"| A["GitHub Actions"]
-  J & C & A --> S["Build de app y storage → pruebas unitarias → prueba de comunicación"]
-  A -->|"main y tags vX.Y.Z"| R["ghcr.io/elesalexis/estimador-pro-app y -storage"]
+  GH -->|"webhook"| C["CircleCI"]
+  J & A & C --> S["Build de app y storage → pruebas unitarias → prueba de comunicación"]
+  C -->|"solo main, si todo pasa"| R["ghcr.io/elesalexis/estimador-pro-app y -storage"]
 ```
 
-En `main` y en cada tag `vX.Y.Z`, GitHub Actions publica las imágenes en GitHub Container Registry con el `GITHUB_TOKEN` de la ejecución, sin secretos adicionales:
+En `main`, y solo si construir y probar pasó, el job `publicar` de CircleCI sube las imágenes a GitHub Container Registry con las etiquetas `latest` y el SHA corto del commit. Usa dos variables de entorno del proyecto en CircleCI (**Project Settings › Environment Variables**), nunca guardadas en el repositorio: `GHCR_USER` (usuario de GitHub) y `GHCR_TOKEN` (token personal con el permiso `write:packages`).
 
 ```powershell
 docker pull ghcr.io/elesalexis/estimador-pro-app:latest
 docker pull ghcr.io/elesalexis/estimador-pro-storage:latest
 ```
 
-Para CircleCI basta con iniciar sesión con GitHub en circleci.com y pulsar **Set Up Project** sobre `estimador-pro`; el archivo de configuración ya está en el repositorio. Las versiones de cada entrega están en [CHANGELOG.md](CHANGELOG.md) y en los tags `v1.0.0`, `v1.1.0` y `v1.2.0`.
+Para CircleCI basta con iniciar sesión con GitHub en circleci.com, pulsar **Set Up Project** sobre `estimador-pro` y crear las dos variables. Las versiones de cada entrega están en [CHANGELOG.md](CHANGELOG.md) y en los tags `v1.0.0`, `v2.0.0` y `v3.0.0`.
 
 ## Desarrollo local
 
