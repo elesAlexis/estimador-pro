@@ -30,8 +30,10 @@ tag en GitHub.
   crea una imagen temporal para las pruebas.
 
 ### Corregido
-- Regresión en la numeración de sprints detectada por las pruebas unitarias en los tres servidores
-  y revertida (ver el historial de GitHub Actions y CircleCI).
+- Build fallido controlado: `41b3f37` cambió `getNextSprintName` para contar sprints y las pruebas
+  unitarias fallaron en GitHub Actions (#17), CircleCI (job #4) y Jenkins (#7), sin publicar imágenes.
+  `43a224a` lo revirtió y los tres volvieron a verde (#18, jobs #6 y #7, build #8).
+- CircleCI rechazaba el reporte JUnit de `node:test` (`invalid testsuites element: testcase`).
 
 ## [2.0.0] - 2026-11-24 · Entrega 2 (Escenario 5)
 
