@@ -9,3 +9,5 @@ docker-workflow
 # Credenciales en el Jenkinsfile y marcas de tiempo en la consola
 credentials-binding
 timestamper
+# Resultados de pruebas JUnit en la pestaña Test Result
+junit

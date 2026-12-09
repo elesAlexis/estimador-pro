@@ -12,11 +12,19 @@ COPY src ./src
 ENV VITE_STORAGE_BACKUPS=true
 RUN npm run build
 
-# Pruebas unitarias (node:test). Solo se ejecuta con --target unit-test: la imagen final no
-# depende de esta etapa y BuildKit la omite en una compilación normal.
+# Pruebas unitarias (node:test). Solo se ejecuta con --target unit-test o unit-report: la imagen
+# final no depende de estas etapas y BuildKit las omite en una compilación normal.
+# Imprime el detalle en la consola (spec) y deja un reporte JUnit que leen Jenkins y los CI en la nube.
 FROM web-build AS unit-test
 COPY scripts/register-test-loader.mjs scripts/test-loader.mjs ./scripts/
-RUN npm test
+RUN node --import ./scripts/register-test-loader.mjs --test \
+      --test-reporter=spec --test-reporter-destination=stdout \
+      --test-reporter=junit --test-reporter-destination=/build/junit.xml \
+      "src/**/*.test.js"
+
+# Solo el reporte: docker build --target unit-report --output type=local,dest=reports .
+FROM scratch AS unit-report
+COPY --from=unit-test /build/junit.xml /unit-tests.xml
 
 FROM node:24.22.2-bookworm-slim
 WORKDIR /app

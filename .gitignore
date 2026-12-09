@@ -35,3 +35,7 @@ Thumbs.db
 # Documentos de la entrega (Word) y sus temporales de bloqueo
 *.docx
 ~$*
+Entrega proyecto*.pdf
+
+# Reportes de pruebas que generan los pipelines
+/reports/

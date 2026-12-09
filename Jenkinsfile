@@ -1,4 +1,4 @@
-// Entrega 2 · Integración continua con Jenkins y Docker.
+// Entrega 2 y Entrega final · Integración continua con Jenkins y Docker.
 // Construye las dos imágenes de la Entrega 1 (app y storage), ejecuta las pruebas unitarias, levanta
 // los servicios con Docker Compose y comprueba que app llega a storage por el nombre del servicio.
 // Cualquier fallo marca el build en rojo. El bloque post siempre retira contenedores, red, volumen
@@ -62,11 +62,18 @@ pipeline {
                     steps {
                         // --no-cache-filter: las pruebas corren en cada build aunque el código no
                         // cambie, para que su resultado quede en la consola.
+                        // La etapa unit-report deja el reporte JUnit en reports/, que Jenkins publica
+                        // en la pestaña Test Result del build.
                         sh '''
-                            docker build --progress=plain --target unit-test --no-cache-filter unit-test \
+                            docker build --progress=plain --target unit-report --no-cache-filter unit-test \
                                 --secret "id=npm_ca,src=${CORP_CA_FILE}" \
-                                -f app/Dockerfile -t "estimador-pro-unit-test:${IMAGE_TAG}" .
+                                --output type=local,dest=reports -f app/Dockerfile .
                         '''
+                    }
+                    post {
+                        always {
+                            junit allowEmptyResults: true, testResults: 'reports/*.xml'
+                        }
                     }
                 }
 
@@ -114,7 +121,6 @@ pipeline {
             // Limpieza garantizada aunque el build falle o se cancele.
             sh '''
                 docker compose down --volumes --remove-orphans --rmi all || true
-                docker image rm -f "estimador-pro-unit-test:${IMAGE_TAG}" || true
             '''
             deleteDir()
         }

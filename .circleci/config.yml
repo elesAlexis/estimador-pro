@@ -1,0 +1,66 @@
+# Entrega final · Primer servicio de CI en la nube (equivalente gratuito de Travis CI).
+# CircleCI construye y prueba en cada push y pull request de GitHub con el mismo flujo que Jenkins:
+# construir las dos imágenes, pruebas unitarias y prueba de comunicación entre contenedores.
+# Se usa un executor "machine" (VM con Docker y Compose) porque la prueba levanta varios contenedores
+# y necesita una red de Docker propia; el plan gratuito lo incluye.
+version: 2.1
+
+jobs:
+  construir-y-probar:
+    machine:
+      image: ubuntu-2404:current
+    resource_class: medium
+    environment:
+      NODE_IMAGE: node:24.22.2-bookworm-slim
+    steps:
+      - checkout
+
+      - run:
+          name: Versiones de Docker y Compose
+          command: |
+            docker version --format 'Docker cliente {{.Client.Version}} · servidor {{.Server.Version}}'
+            docker compose version
+            git log -1 --format='Commit %h · %an · %s'
+
+      - run:
+          name: Pruebas unitarias (etapa unit-test del Dockerfile)
+          command: |
+            docker build --progress=plain --target unit-report \
+              --output type=local,dest=reports/unit -f app/Dockerfile .
+
+      - store_test_results:
+          path: reports
+
+      - run:
+          name: Generar un token para esta ejecución
+          command: printf 'STORAGE_API_TOKEN=%s\n' "$(openssl rand -hex 32)" > .env
+
+      - run:
+          name: Construir las dos imágenes
+          command: docker compose --progress plain build
+
+      - run:
+          name: Levantar ambos servicios
+          command: docker compose up -d --wait --wait-timeout 120 && docker compose ps
+
+      - run:
+          name: Comunicación entre contenedores (cliente -> app -> storage -> SQLite)
+          command: |
+            docker compose exec -T app node -e "fetch('http://storage:8081/health').then(async r => { console.log('app -> storage:', r.status, await r.text()); if (!r.ok) process.exit(1) })"
+            docker run --rm -i --network estimador-pro-escenario3_lab "$NODE_IMAGE" \
+              node --input-type=module - http://app:8080 < scripts/verify-docker.mjs
+
+      - run:
+          name: Registros de los servicios si falla
+          when: on_fail
+          command: docker compose logs --no-color --tail=200
+
+      - run:
+          name: Retirar los contenedores de la prueba
+          when: always
+          command: docker compose down --volumes --remove-orphans || true
+
+workflows:
+  ci:
+    jobs:
+      - construir-y-probar
