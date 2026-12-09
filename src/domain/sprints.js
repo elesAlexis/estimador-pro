@@ -1,5 +1,5 @@
 /**
- * Reglas de los sprints.
+ * Reglas de los sprints (demostración de la sustentación).
  */
 
 const SPRINT_NUMBER_PATTERN = /^Sprint (\d+)\b/i;
