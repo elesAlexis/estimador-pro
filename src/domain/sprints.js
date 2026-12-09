@@ -10,5 +10,9 @@ const SPRINT_NUMBER_PATTERN = /^Sprint (\d+)\b/i;
  * Así no se repiten nombres al agregar varios sprints seguidos.
  */
 export function getNextSprintName(sprints) {
-  return `Sprint ${sprints.length + 1}`;
+  const highest = sprints.reduce((max, sprint) => {
+    const match = SPRINT_NUMBER_PATTERN.exec(sprint.name ?? '');
+    return match ? Math.max(max, Number(match[1])) : max;
+  }, 0);
+  return `Sprint ${highest + 1}`;
 }
